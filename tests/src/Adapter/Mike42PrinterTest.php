@@ -99,4 +99,44 @@ final class Mike42PrinterTest extends TestCase
             $printer->close();
         }
     }
+
+    public function testByDefaultAFeedIsOneLineABarcodeIs48DotsHighAndThePulseIs120And240Milliseconds(): void
+    {
+        $printer = new Mike42Printer('memory');
+        try {
+            $printer->feed();
+            $printer->barcode('ABC');
+            $printer->pulse();
+
+            $output = $printer->getOutput();
+            $this->assertStringStartsWith("\x1b@\n\x1dh\x30", $output);
+            $this->assertStringEndsWith("\x1bp0\x3c\x78", $output);
+        } finally {
+            $printer->close();
+        }
+    }
+
+    public function testClosingThePrinterClosesItsConnector(): void
+    {
+        // A connector that is not closed complains when it is destroyed.
+        $notices = [];
+        set_error_handler(static function (int $level, string $message) use (&$notices): bool {
+            $notices[] = $message;
+
+            return true;
+        }, E_USER_NOTICE);
+
+        try {
+            $connector = new MemoryPrintConnector();
+            (new Mike42Printer($connector))->close();
+            unset($connector);
+            // The objects of the printer reference each other: they are
+            // destroyed when the cycles are collected.
+            gc_collect_cycles();
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $notices);
+    }
 }

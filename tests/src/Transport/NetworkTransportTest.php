@@ -92,6 +92,8 @@ final class NetworkTransportTest extends TestCase
             try {
                 stream_set_timeout($connection, 1);
                 $this->assertSame($bytes, stream_get_contents($connection));
+                // The connection was closed: the read ended, it did not wait.
+                $this->assertFalse(stream_get_meta_data($connection)['timed_out']);
             } finally {
                 fclose($connection);
             }

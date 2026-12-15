@@ -58,4 +58,40 @@ final class EscposPrinterConnectorOptionTest extends TestCase
 
         $this->assertStringContainsString('Hello', $printer->end());
     }
+
+    #[Test]
+    public function usesThePrinterThatIsGiven(): void
+    {
+        $connector = new MemoryPrintConnector();
+        $printer = new EscposPrinter([], new Mike42Printer($connector));
+        $printer->print('Hello');
+
+        $this->assertSame("\x1b@Hello", $connector->getData());
+        unset($printer);
+    }
+
+    #[Test]
+    public function closesItsConnectorWhenItIsDestroyed(): void
+    {
+        // A connector that is not closed complains when it is destroyed.
+        $notices = [];
+        set_error_handler(static function (int $level, string $message) use (&$notices): bool {
+            $notices[] = $message;
+
+            return true;
+        }, E_USER_NOTICE);
+
+        try {
+            $connector = new MemoryPrintConnector();
+            $printer = new EscposPrinter(['connector' => $connector]);
+            unset($printer, $connector);
+            // The objects of the printer reference each other: they are
+            // destroyed when the cycles are collected.
+            gc_collect_cycles();
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $notices);
+    }
 }

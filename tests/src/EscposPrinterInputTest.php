@@ -22,6 +22,7 @@ use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 use Stringable;
+use Symfony\Component\OptionsResolver\Exception\InvalidOptionsException;
 use TypeError;
 
 #[CoversClass(EscposPrinter::class)]
@@ -120,5 +121,44 @@ final class EscposPrinterInputTest extends TestCase
         $printer = new EscposPrinter(['specialchars' => false]);
         $printer->println('áéíóúñÑ°');
         $this->assertSame("\x1b@aeiounN\n", $printer->dump());
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, string}> */
+    public static function optionsOfTheWrongType(): iterable
+    {
+        yield 'connector' => [['connector' => 'memory'], 'The option "connector" with value "memory" is expected to be of type "array" or "object", but is of type "string".'];
+        yield 'type of the connector' => [['connector' => ['type' => 5]], 'The option "type" with value 5 is expected to be of type "string", but is of type "int".'];
+        yield 'profile' => [['profile' => 5], 'The option "profile" with value 5 is expected to be of type "string", but is of type "int".'];
+        yield 'pulse' => [['pulse' => 'x'], 'The option "pulse" with value "x" is expected to be of type "array", but is of type "string".'];
+        yield 'pin' => [['pulse' => ['pin' => '1']], 'The option "pin" with value "1" is expected to be of type "int", but is of type "string".'];
+        yield 'on duration' => [['pulse' => ['on_ms' => '1']], 'The option "on_ms" with value "1" is expected to be of type "int", but is of type "string".'];
+        yield 'off duration' => [['pulse' => ['off_ms' => '1']], 'The option "off_ms" with value "1" is expected to be of type "int", but is of type "string".'];
+        yield 'cut' => [['cut' => 'yes'], 'The option "cut" with value "yes" is expected to be of type "bool", but is of type "string".'];
+        yield 'special characters' => [['specialchars' => 'no'], 'The option "specialchars" with value "no" is expected to be of type "bool", but is of type "string".'];
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('optionsOfTheWrongType')]
+    public function testAnOptionOfTheWrongTypeIsRejectedWhenThePrinterIsCreated(array $options, string $message): void
+    {
+        $this->expectException(InvalidOptionsException::class);
+        $this->expectExceptionMessage($message);
+
+        new EscposPrinter($options);
+    }
+
+    public function testTheDefaultPulseUsesThePinZeroFor120And240Milliseconds(): void
+    {
+        $this->assertSame("\x1b@\n\n\x1dVA\x03\x1bp0\x3c\x78", (new EscposPrinter())->end());
+    }
+
+    public function testByDefaultAFeedIsOneLineAndABarcodeIs48DotsHigh(): void
+    {
+        $printer = new EscposPrinter();
+        $printer->feed()->barcode('ABC');
+
+        $this->assertStringStartsWith("\x1b@\n\x1dh\x30", $printer->dump());
     }
 }
